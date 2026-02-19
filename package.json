@@ -1,0 +1,13 @@
+{
+  "name": "van-ptz",
+  "version": "1.0.0",
+  "description": "PTZ web controller for van ANPR camera via serial (Pelco-D)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "serialport": "^12.0.0"
+  }
+}

@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Van PTZ Controller</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a0a0a; color: #e0e0e0; font-family: 'Courier New', monospace;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 20px;
+  }
+  h1 { color: #00ff88; font-size: 1.4em; margin-bottom: 10px; }
+  .status { font-size: 0.85em; margin-bottom: 20px; color: #888; }
+  .status .on { color: #00ff88; }
+  .status .off { color: #ff4444; }
+
+  /* Config panel */
+  .config-panel {
+    background: #1a1a1a; border: 1px solid #333; border-radius: 8px;
+    padding: 15px; margin-bottom: 20px; width: 100%; max-width: 600px;
+  }
+  .config-panel summary { cursor: pointer; color: #00ff88; font-weight: bold; }
+  .config-row { display: flex; gap: 10px; margin: 8px 0; align-items: center; flex-wrap: wrap; }
+  .config-row label { width: 80px; font-size: 0.85em; color: #aaa; }
+  .config-row select, .config-row input { 
+    background: #222; border: 1px solid #444; color: #fff; padding: 5px 8px;
+    border-radius: 4px; font-family: inherit;
+  }
+  .btn { 
+    background: #00ff88; color: #000; border: none; padding: 8px 16px;
+    border-radius: 4px; cursor: pointer; font-weight: bold; font-family: inherit;
+  }
+  .btn:hover { background: #00cc6a; }
+  .btn-sm { padding: 4px 10px; font-size: 0.85em; }
+
+  /* PTZ pad */
+  .ptz-section { margin-bottom: 20px; }
+  .section-label { color: #00ff88; font-size: 0.9em; margin-bottom: 10px; text-align: center; }
+  
+  .ptz-grid {
+    display: grid; grid-template-columns: 70px 70px 70px; grid-template-rows: 70px 70px 70px;
+    gap: 4px; margin: 0 auto;
+  }
+  .ptz-btn {
+    background: #1a1a2e; border: 2px solid #333; border-radius: 8px;
+    color: #fff; font-size: 1.4em; cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .ptz-btn:active, .ptz-btn.active { background: #00ff88; color: #000; border-color: #00ff88; }
+  .ptz-btn.center { background: #330000; border-color: #ff4444; font-size: 0.7em; }
+  .ptz-btn.center:active, .ptz-btn.center.active { background: #ff4444; }
+
+  /* Zoom/Focus controls */
+  .controls-row {
+    display: flex; gap: 20px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .control-group { text-align: center; }
+  .control-group .label { font-size: 0.8em; color: #888; margin-bottom: 8px; }
+  .control-pair { display: flex; gap: 4px; }
+  .ctrl-btn {
+    width: 70px; height: 50px; background: #1a1a2e; border: 2px solid #333;
+    border-radius: 8px; color: #fff; font-size: 0.85em; cursor: pointer;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .ctrl-btn:active, .ctrl-btn.active { background: #0088ff; color: #fff; border-color: #0088ff; }
+
+  /* Speed slider */
+  .speed-section { margin-bottom: 20px; text-align: center; }
+  .speed-section input[type=range] { width: 200px; }
+  .speed-val { color: #00ff88; }
+
+  /* Log */
+  .log {
+    background: #111; border: 1px solid #333; border-radius: 8px;
+    padding: 10px; width: 100%; max-width: 600px; height: 150px;
+    overflow-y: auto; font-size: 0.75em; color: #666;
+  }
+  .log .tx { color: #00ff88; }
+  .log .err { color: #ff4444; }
+  .log .info { color: #0088ff; }
+
+  /* Probe section */
+  .probe-panel {
+    background: #1a1a1a; border: 1px solid #333; border-radius: 8px;
+    padding: 15px; margin-bottom: 20px; width: 100%; max-width: 600px;
+  }
+  .probe-panel summary { cursor: pointer; color: #ffaa00; font-weight: bold; }
+  .probe-row { display: flex; gap: 8px; margin: 8px 0; align-items: center; flex-wrap: wrap; }
+  .btn-probe { background: #ffaa00; color: #000; }
+  .btn-probe:hover { background: #cc8800; }
+</style>
+</head>
+<body>
+
+<h1>🎯 Van PTZ Controller</h1>
+<div class="status">
+  PT: <span id="pt-status" class="off">---</span> &nbsp;|&nbsp;
+  Zoom: <span id="zoom-status" class="off">---</span> &nbsp;|&nbsp;
+  Addr: <span id="cam-addr">1</span>
+</div>
+
+<!-- Config -->
+<details class="config-panel">
+  <summary>⚙️ Port Configuration</summary>
+  <div class="config-row">
+    <label>PT Port:</label>
+    <select id="cfg-pt-port">
+      <option>/dev/ttyUSB0</option><option>/dev/ttyUSB1</option>
+      <option>/dev/ttyUSB2</option><option>/dev/ttyUSB3</option>
+    </select>
+    <select id="cfg-pt-baud">
+      <option>2400</option><option>4800</option><option>9600</option><option>19200</option>
+    </select>
+  </div>
+  <div class="config-row">
+    <label>Zoom Port:</label>
+    <select id="cfg-zoom-port">
+      <option>/dev/ttyUSB0</option><option>/dev/ttyUSB1</option>
+      <option>/dev/ttyUSB2</option><option>/dev/ttyUSB3</option>
+    </select>
+    <select id="cfg-zoom-baud">
+      <option>2400</option><option>4800</option><option>9600</option><option>19200</option>
+    </select>
+  </div>
+  <div class="config-row">
+    <label>Cam Addr:</label>
+    <input type="number" id="cfg-addr" value="1" min="1" max="255" style="width:60px">
+  </div>
+  <div class="config-row">
+    <label></label>
+    <button class="btn" onclick="applyConfig()">Apply & Connect</button>
+  </div>
+</details>
+
+<!-- Port Probe (testing) -->
+<details class="probe-panel">
+  <summary>🔍 Port Probe (find which port does what)</summary>
+  <p style="font-size:0.8em;color:#888;margin:8px 0">Send a Pelco-D pan-right command to each port to find which one moves the camera.</p>
+  <div class="probe-row">
+    <select id="probe-baud">
+      <option>2400</option><option>4800</option><option>9600</option><option>19200</option>
+    </select>
+    <select id="probe-addr">
+      <option value="1">Addr 1</option><option value="2">Addr 2</option>
+      <option value="3">Addr 3</option><option value="4">Addr 4</option>
+    </select>
+  </div>
+  <div class="probe-row">
+    <button class="btn btn-probe btn-sm" onclick="probePort(0,'pan')">Test USB0 Pan→</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(1,'pan')">Test USB1 Pan→</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(2,'pan')">Test USB2 Pan→</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(3,'pan')">Test USB3 Pan→</button>
+  </div>
+  <div class="probe-row">
+    <button class="btn btn-probe btn-sm" onclick="probePort(0,'zoom')">Test USB0 Zoom+</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(1,'zoom')">Test USB1 Zoom+</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(2,'zoom')">Test USB2 Zoom+</button>
+    <button class="btn btn-probe btn-sm" onclick="probePort(3,'zoom')">Test USB3 Zoom+</button>
+  </div>
+  <div class="probe-row">
+    <button class="btn btn-sm" style="background:#ff4444" onclick="probeStop()">⏹ Stop All Ports</button>
+  </div>
+  <hr style="border-color:#333;margin:10px 0">
+  <p style="font-size:0.8em;color:#ff8800;margin:8px 0">🔥 BRUTE FORCE: Tries every known camera protocol on USB1/2/3. Watch the camera lens — when it zooms, note the test number from the log. Takes ~5 mins.</p>
+  <div class="probe-row">
+    <button class="btn btn-sm" style="background:#ff4400;color:#fff" onclick="runBruteforce()" id="brute-btn">🔥 Brute Force Zoom</button>
+    <span id="brute-status" style="font-size:0.8em;color:#888"></span>
+  </div>
+  <hr style="border-color:#333;margin:10px 0">
+  <p style="font-size:0.8em;color:#888;margin:8px 0">Try all port/baud/addr combos with multiple zoom protocols. Watch the camera — when it zooms, check the log to see which combo worked.</p>
+  <div class="probe-row">
+    <button class="btn btn-probe btn-sm" onclick="runSweep()" id="sweep-btn">🔍 Sweep All (Zoom)</button>
+    <span id="sweep-status" style="font-size:0.8em;color:#888"></span>
+  </div>
+  <hr style="border-color:#333;margin:10px 0">
+  <p style="font-size:0.8em;color:#888;margin:8px 0">Auto-discover: sends ID queries on every port/baud combo and listens for responses. Takes ~60s.</p>
+  <div class="probe-row">
+    <button class="btn btn-sm" style="background:#ff00ff;color:#fff" onclick="runDiscover()" id="discover-btn">🔬 Auto-Discover Protocol</button>
+    <span id="discover-status" style="font-size:0.8em;color:#888"></span>
+  </div>
+  <hr style="border-color:#333;margin:10px 0">
+  <p style="font-size:0.8em;color:#888;margin:4px 0">Manual test: try different zoom variants on a specific port</p>
+  <div class="probe-row">
+    <select id="manual-port">
+      <option>/dev/ttyUSB0</option><option>/dev/ttyUSB1</option>
+      <option>/dev/ttyUSB2</option><option>/dev/ttyUSB3</option>
+    </select>
+    <select id="manual-baud">
+      <option>2400</option><option>4800</option><option>9600</option><option>19200</option>
+    </select>
+    <select id="manual-addr">
+      <option value="1">Addr 1</option><option value="2">Addr 2</option>
+      <option value="3">Addr 3</option><option value="4">Addr 4</option>
+    </select>
+  </div>
+  <div class="probe-row">
+    <button class="btn btn-probe btn-sm" onclick="manualZoom('pelcoD')">Pelco-D Zoom</button>
+    <button class="btn btn-probe btn-sm" onclick="manualZoom('pelcoP')">Pelco-P Zoom</button>
+    <button class="btn btn-probe btn-sm" onclick="manualZoom('pelcoDspd')">Pelco-D+Speed</button>
+    <button class="btn btn-probe btn-sm" onclick="manualZoom('raw20')">Raw 0x20</button>
+  </div>
+</details>
+
+<!-- Speed -->
+<div class="speed-section">
+  Speed: <input type="range" id="speed" min="1" max="63" value="32"> <span class="speed-val" id="speed-val">32</span>
+</div>
+
+<!-- Pan/Tilt Pad -->
+<div class="ptz-section">
+  <div class="section-label">PAN / TILT</div>
+  <div class="ptz-grid">
+    <div class="ptz-btn" data-cmd="upLeft">↖</div>
+    <div class="ptz-btn" data-cmd="up">⬆</div>
+    <div class="ptz-btn" data-cmd="upRight">↗</div>
+    <div class="ptz-btn" data-cmd="left">⬅</div>
+    <div class="ptz-btn center" data-cmd="stop">STOP</div>
+    <div class="ptz-btn" data-cmd="right">➡</div>
+    <div class="ptz-btn" data-cmd="downLeft">↙</div>
+    <div class="ptz-btn" data-cmd="down">⬇</div>
+    <div class="ptz-btn" data-cmd="downRight">↘</div>
+  </div>
+</div>
+
+<!-- Zoom / Focus / Iris (Pelco-D) -->
+<div class="section-label" style="margin-top:10px">ZOOM / FOCUS / IRIS (Pelco-D)</div>
+<div class="controls-row">
+  <div class="control-group">
+    <div class="label">ZOOM</div>
+    <div class="control-pair">
+      <div class="ctrl-btn" data-cmd="zoomOut">Z−</div>
+      <div class="ctrl-btn" data-cmd="zoomIn">Z+</div>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="label">FOCUS</div>
+    <div class="control-pair">
+      <div class="ctrl-btn" data-cmd="focusNear">Near</div>
+      <div class="ctrl-btn" data-cmd="focusFar">Far</div>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="label">IRIS</div>
+    <div class="control-pair">
+      <div class="ctrl-btn" data-cmd="irisClose">−</div>
+      <div class="ctrl-btn" data-cmd="irisOpen">+</div>
+    </div>
+  </div>
+</div>
+
+<!-- VISCA Controls -->
+<div class="section-label" style="color:#0088ff">ZOOM / FOCUS / IRIS (VISCA — try USB2 or USB3 @ 19200)</div>
+<div style="text-align:center;margin-bottom:10px">
+  <select id="visca-port" style="background:#222;border:1px solid #444;color:#fff;padding:4px;border-radius:4px">
+    <option value="/dev/ttyUSB2">/dev/ttyUSB2</option>
+    <option value="/dev/ttyUSB3">/dev/ttyUSB3</option>
+    <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+    <option value="/dev/ttyUSB1">/dev/ttyUSB1</option>
+  </select>
+  <select id="visca-baud" style="background:#222;border:1px solid #444;color:#fff;padding:4px;border-radius:4px">
+    <option value="19200">19200</option>
+    <option value="9600">9600</option>
+    <option value="38400">38400</option>
+  </select>
+  <select id="visca-addr" style="background:#222;border:1px solid #444;color:#fff;padding:4px;border-radius:4px">
+    <option value="1">Addr 1</option>
+    <option value="2">Addr 2</option>
+    <option value="3">Addr 3</option>
+  </select>
+  <button class="btn btn-sm" style="background:#0088ff" onclick="viscaInit()">Init VISCA</button>
+</div>
+<div class="controls-row">
+  <div class="control-group">
+    <div class="label" style="color:#0088ff">ZOOM</div>
+    <div class="control-pair">
+      <div class="ctrl-btn visca-btn" data-visca="zoomOut" style="border-color:#0088ff">Z−</div>
+      <div class="ctrl-btn visca-btn" data-visca="zoomIn" style="border-color:#0088ff">Z+</div>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="label" style="color:#0088ff">FOCUS</div>
+    <div class="control-pair">
+      <div class="ctrl-btn visca-btn" data-visca="focusNear" style="border-color:#0088ff">Near</div>
+      <div class="ctrl-btn visca-btn" data-visca="focusFar" style="border-color:#0088ff">Far</div>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="label" style="color:#0088ff">IRIS</div>
+    <div class="control-pair">
+      <div class="ctrl-btn visca-btn" data-visca="irisClose" style="border-color:#0088ff">−</div>
+      <div class="ctrl-btn visca-btn" data-visca="irisOpen" style="border-color:#0088ff">+</div>
+    </div>
+  </div>
+</div>
+
+<!-- Log -->
+<div class="log" id="log"></div>
+
+<script>
+const logEl = document.getElementById('log');
+const speedEl = document.getElementById('speed');
+const speedVal = document.getElementById('speed-val');
+
+speedEl.addEventListener('input', () => { speedVal.textContent = speedEl.value; });
+
+function log(msg, cls = '') {
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+async function api(path, body) {
+  try {
+    const opts = body ? { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) } : {};
+    const r = await fetch(path, opts);
+    return await r.json();
+  } catch(e) {
+    log(`Error: ${e.message}`, 'err');
+    return { ok: false, error: e.message };
+  }
+}
+
+// Load status on start
+async function loadStatus() {
+  const s = await api('/api/status');
+  if (s.config) {
+    document.getElementById('pt-status').textContent = s.ptConnected ? `${s.config.ptPort}@${s.config.ptBaud}` : 'disconnected';
+    document.getElementById('pt-status').className = s.ptConnected ? 'on' : 'off';
+    document.getElementById('zoom-status').textContent = s.zoomConnected ? `${s.config.zoomPort}@${s.config.zoomBaud}` : 'disconnected';
+    document.getElementById('zoom-status').className = s.zoomConnected ? 'on' : 'off';
+    document.getElementById('cam-addr').textContent = s.config.cameraAddr;
+    // Set dropdowns
+    document.getElementById('cfg-pt-port').value = s.config.ptPort;
+    document.getElementById('cfg-pt-baud').value = s.config.ptBaud;
+    document.getElementById('cfg-zoom-port').value = s.config.zoomPort;
+    document.getElementById('cfg-zoom-baud').value = s.config.zoomBaud;
+    document.getElementById('cfg-addr').value = s.config.cameraAddr;
+    log(`Connected — PT: ${s.config.ptPort}@${s.config.ptBaud}, Zoom: ${s.config.zoomPort}@${s.config.zoomBaud}`, 'info');
+  }
+}
+
+async function applyConfig() {
+  const cfg = {
+    ptPort: document.getElementById('cfg-pt-port').value,
+    ptBaud: document.getElementById('cfg-pt-baud').value,
+    zoomPort: document.getElementById('cfg-zoom-port').value,
+    zoomBaud: document.getElementById('cfg-zoom-baud').value,
+    cameraAddr: document.getElementById('cfg-addr').value,
+  };
+  log(`Applying config: PT=${cfg.ptPort}@${cfg.ptBaud}, Zoom=${cfg.zoomPort}@${cfg.zoomBaud}, Addr=${cfg.cameraAddr}`, 'info');
+  const r = await api('/api/config', cfg);
+  loadStatus();
+}
+
+// PTZ button handling — press and hold with touch + mouse
+function setupButton(btn) {
+  const cmd = btn.dataset.cmd;
+  let active = false;
+
+  function start(e) {
+    e.preventDefault();
+    if (active) return;
+    active = true;
+    btn.classList.add('active');
+    const speed = parseInt(speedEl.value);
+    api(`/api/ptz/${cmd}`, { speed }).then(r => {
+      if (r.sent) log(`${cmd} → ${r.sent}`, 'tx');
+      else if (r.error) log(`${cmd}: ${r.error}`, 'err');
+    });
+  }
+
+  function stop(e) {
+    e.preventDefault();
+    if (!active) return;
+    active = false;
+    btn.classList.remove('active');
+    if (cmd !== 'stop') {
+      api('/api/ptz/stop', { speed: 0 });
+    }
+  }
+
+  btn.addEventListener('mousedown', start);
+  btn.addEventListener('mouseup', stop);
+  btn.addEventListener('mouseleave', stop);
+  btn.addEventListener('touchstart', start, { passive: false });
+  btn.addEventListener('touchend', stop, { passive: false });
+  btn.addEventListener('touchcancel', stop, { passive: false });
+}
+
+document.querySelectorAll('.ptz-btn, .ctrl-btn').forEach(setupButton);
+
+// Probe functions
+async function probePort(portNum, type) {
+  const baud = document.getElementById('probe-baud').value;
+  const addr = parseInt(document.getElementById('probe-addr').value);
+  const portPath = `/dev/ttyUSB${portNum}`;
+  
+  // Build Pelco-D command
+  let cmd1, cmd2, data1, data2;
+  if (type === 'pan') {
+    cmd1 = 0x00; cmd2 = 0x02; data1 = 0x20; data2 = 0x00; // pan right, speed 32
+  } else {
+    cmd1 = 0x00; cmd2 = 0x20; data1 = 0x00; data2 = 0x00; // zoom in
+  }
+  const chk = (addr + cmd1 + cmd2 + data1 + data2) & 0xFF;
+  const hex = [0xFF, addr, cmd1, cmd2, data1, data2, chk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  
+  log(`PROBE ${portPath}@${baud} [${type}]: ${hex.toUpperCase()}`, 'info');
+  const r = await api('/api/probe', { portPath, baud, hex });
+  if (r.ok) log(`  → Sent OK`, 'tx');
+  else log(`  → ${r.error}`, 'err');
+  
+  // Auto-stop after 1.5s
+  setTimeout(async () => {
+    const stopChk = (addr + 0 + 0 + 0 + 0) & 0xFF;
+    const stopHex = [0xFF, addr, 0, 0, 0, 0, stopChk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+    await api('/api/probe', { portPath, baud, hex: stopHex });
+    log(`  → Stop sent to ${portPath}`, 'info');
+  }, 1500);
+}
+
+async function probeStop() {
+  const baud = document.getElementById('probe-baud').value;
+  const addr = parseInt(document.getElementById('probe-addr').value);
+  const stopChk = (addr + 0 + 0 + 0 + 0) & 0xFF;
+  const stopHex = [0xFF, addr, 0, 0, 0, 0, stopChk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  for (let i = 0; i < 4; i++) {
+    await api('/api/probe', { portPath: `/dev/ttyUSB${i}`, baud, hex: stopHex });
+  }
+  log('Stop sent to all ports', 'info');
+}
+
+// VISCA controls
+async function viscaInit() {
+  const portPath = document.getElementById('visca-port').value;
+  const baud = document.getElementById('visca-baud').value;
+  const addr = parseInt(document.getElementById('visca-addr').value);
+  log(`VISCA init: ${portPath}@${baud} addr=${addr}`, 'info');
+  // Send address set then IF clear
+  await api('/api/visca/addrSet', { portPath, baud, addr });
+  await api('/api/visca/ifClear', { portPath, baud, addr });
+  log('VISCA initialized', 'tx');
+}
+
+function setupViscaButton(btn) {
+  const cmd = btn.dataset.visca;
+  let active = false;
+  const stopCmd = cmd.startsWith('zoom') ? 'zoomStop' : cmd.startsWith('focus') ? 'focusStop' : 'irisStop';
+
+  function start(e) {
+    e.preventDefault();
+    if (active) return;
+    active = true;
+    btn.classList.add('active');
+    const portPath = document.getElementById('visca-port').value;
+    const baud = document.getElementById('visca-baud').value;
+    const addr = parseInt(document.getElementById('visca-addr').value);
+    api(`/api/visca/${cmd}`, { portPath, baud, addr }).then(r => {
+      if (r.sent) log(`VISCA ${cmd} → ${r.sent}`, 'tx');
+      else if (r.error) log(`VISCA ${cmd}: ${r.error}`, 'err');
+    });
+  }
+
+  function stop(e) {
+    e.preventDefault();
+    if (!active) return;
+    active = false;
+    btn.classList.remove('active');
+    const portPath = document.getElementById('visca-port').value;
+    const baud = document.getElementById('visca-baud').value;
+    const addr = parseInt(document.getElementById('visca-addr').value);
+    api(`/api/visca/${stopCmd}`, { portPath, baud, addr });
+  }
+
+  btn.addEventListener('mousedown', start);
+  btn.addEventListener('mouseup', stop);
+  btn.addEventListener('mouseleave', stop);
+  btn.addEventListener('touchstart', start, { passive: false });
+  btn.addEventListener('touchend', stop, { passive: false });
+  btn.addEventListener('touchcancel', stop, { passive: false });
+}
+
+document.querySelectorAll('.visca-btn').forEach(setupViscaButton);
+
+// Brute force
+async function runBruteforce() {
+  document.getElementById('brute-btn').disabled = true;
+  document.getElementById('brute-status').textContent = 'Running... watch the camera lens!';
+  log('🔥 BRUTE FORCE — trying every known protocol on USB1/2/3. Watch the lens!', 'info');
+  const r = await api('/api/bruteforce', {});
+  log(`Brute force complete: ${r.tested} combinations tested`, 'info');
+  if (r.results) {
+    r.results.forEach(entry => {
+      log(`  #${entry.num} ${entry.port}@${entry.baud} ${entry.name}: ${entry.hex}`, 'tx');
+    });
+  }
+  document.getElementById('brute-btn').disabled = false;
+  document.getElementById('brute-status').textContent = `Done (${r.tested} tests)`;
+}
+
+// Auto-discover
+async function runDiscover() {
+  document.getElementById('discover-btn').disabled = true;
+  document.getElementById('discover-status').textContent = 'Scanning all ports/bauds... (~60s)';
+  log('🔬 Starting protocol discovery — scanning all ports and baud rates...', 'info');
+  const r = await api('/api/discover', {});
+  if (r.results && r.results.length > 0) {
+    log(`✅ FOUND RESPONSES on ${r.results.length} port/baud combos:`, 'tx');
+    r.results.forEach(entry => {
+      log(`  ${entry.port} @ ${entry.baud}:`, 'tx');
+      entry.data.forEach(d => {
+        const label = d.query || d.type;
+        d.responses.forEach(resp => {
+          log(`    [${label}] HEX: ${resp.hex} | ASCII: ${resp.ascii}`, 'tx');
+        });
+      });
+    });
+  } else {
+    log('❌ No responses from any port/baud combination', 'err');
+  }
+  document.getElementById('discover-btn').disabled = false;
+  document.getElementById('discover-status').textContent = r.results?.length ? `Found ${r.results.length} responding` : 'No responses';
+}
+
+// Sweep all
+async function runSweep() {
+  document.getElementById('sweep-btn').disabled = true;
+  document.getElementById('sweep-status').textContent = 'Running...';
+  log('Starting zoom sweep — watch the camera!', 'info');
+  const r = await api('/api/sweep', {});
+  log(`Sweep complete: tested ${r.tested} combinations`, 'info');
+  document.getElementById('sweep-btn').disabled = false;
+  document.getElementById('sweep-status').textContent = `Done (${r.tested} combos)`;
+}
+
+// Manual zoom variants
+async function manualZoom(variant) {
+  const portPath = document.getElementById('manual-port').value;
+  const baud = document.getElementById('manual-baud').value;
+  const addr = parseInt(document.getElementById('manual-addr').value);
+  
+  let hex;
+  if (variant === 'pelcoD') {
+    // Standard Pelco-D zoom in
+    const chk = (addr + 0x00 + 0x20 + 0x00 + 0x00) & 0xFF;
+    hex = [0xFF, addr, 0x00, 0x20, 0x00, 0x00, chk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  } else if (variant === 'pelcoP') {
+    // Pelco-P zoom in
+    const xor = addr ^ 0x00 ^ 0x20 ^ 0x00 ^ 0x00;
+    hex = [0xA0, addr, 0x00, 0x20, 0x00, 0x00, 0xAF, xor].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  } else if (variant === 'pelcoDspd') {
+    // Pelco-D zoom in with speed
+    const chk = (addr + 0x00 + 0x20 + 0x00 + 0x33) & 0xFF;
+    hex = [0xFF, addr, 0x00, 0x20, 0x00, 0x33, chk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  } else if (variant === 'raw20') {
+    // Just the zoom bit set in various positions
+    const chk = (addr + 0x00 + 0x20 + 0x20, 0x00) & 0xFF;
+    hex = [0xFF, addr, 0x00, 0x20, 0x20, 0x00, chk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  }
+  
+  log(`Manual ${variant} on ${portPath}@${baud} addr=${addr}: ${hex.toUpperCase()}`, 'info');
+  const r = await api('/api/probe', { portPath, baud, hex });
+  if (r.ok) log('  → Sent OK', 'tx');
+  else log(`  → ${r.error}`, 'err');
+  
+  // Auto-stop after 2s
+  setTimeout(async () => {
+    const stopChk = (addr + 0 + 0 + 0 + 0) & 0xFF;
+    const stopHex = [0xFF, addr, 0, 0, 0, 0, stopChk].map(b => b.toString(16).padStart(2,'0')).join(' ');
+    await api('/api/probe', { portPath, baud, hex: stopHex });
+    log('  → Stop sent', 'info');
+  }, 2000);
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  const map = {
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', ' ': 'stop',
+  };
+  if (map[e.key]) {
+    e.preventDefault();
+    const speed = parseInt(speedEl.value);
+    api(`/api/ptz/${map[e.key]}`, { speed });
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','+','=','-'].includes(e.key)) {
+    api('/api/ptz/stop', { speed: 0 });
+  }
+});
+
+loadStatus();
+</script>
+</body>
+</html>
